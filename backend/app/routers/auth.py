@@ -19,7 +19,9 @@ class RegisterRequest(BaseModel):
     email: EmailStr
     full_name: str
     password: str
-    role: UserRole = UserRole.customer
+    # role is intentionally omitted — public registration always creates customer accounts.
+    # Staff and admin accounts must be created by an authenticated administrator
+    # via POST /api/admin/users.
 
 
 class TokenResponse(BaseModel):
@@ -38,7 +40,7 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)) -> TokenRe
         email=payload.email,
         full_name=payload.full_name,
         hashed_password=hash_password(payload.password),
-        role=payload.role,
+        role=UserRole.customer,   # always customer; staff created by admin only
     )
     db.add(user)
     db.commit()

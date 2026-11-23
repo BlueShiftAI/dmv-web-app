@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { listCases, walkInCheckIn, listLocations, submitCase } from "../api/dmv";
+import { listCases, walkInCheckIn, listLocations, submitCase, resubmitCase } from "../api/dmv";
 import { useAuthStore } from "../features/auth/authStore";
 import IntakeWizard from "../features/wizard/IntakeWizard";
 import type { CaseResponse, LocationResponse, WalkInResponse } from "../types/api";
 import SubmitConfirmModal from "../components/SubmitConfirmModal";
+import ResubmitConfirmModal from "../components/ResubmitConfirmModal";
 
 const STATUS_COLORS: Record<string, string> = {
   draft: "bg-gray-100 text-gray-700",
@@ -18,10 +19,10 @@ const STATUS_COLORS: Record<string, string> = {
 const STATUS_HINT: Record<string, string> = {
   draft: "Complete your checklist and form, then submit for staff review.",
   submitted: "Awaiting staff review — no action needed.",
-  in_review: "A staff member is reviewing your case.",
+  in_review: "A staff member is reviewing your case. Check Docs to see per-document review status.",
   approved:
     "Demo approved. Bring your documents to the Rock Hill SCDMV office to complete registration.",
-  rejected: "Your case was returned. Check your notifications for staff notes, then resubmit.",
+  rejected: "Your case was returned. See the staff notes below, correct the issues, and resubmit.",
   completed: "Case complete.",
 };
 
@@ -39,6 +40,9 @@ export default function DashboardPage() {
   const [submitLoading, setSubmitLoading] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [confirmCaseId, setConfirmCaseId] = useState<string | null>(null);
+  const [resubmitLoading, setResubmitLoading] = useState<string | null>(null);
+  const [resubmitError, setResubmitError] = useState<string | null>(null);
+  const [resubmitConfirmId, setResubmitConfirmId] = useState<string | null>(null);
 
   const fetchCases = () => {
     setLoading(true);
@@ -87,6 +91,32 @@ export default function DashboardPage() {
     }
   };
 
+  const handleResubmitConfirmed = async () => {
+    if (!resubmitConfirmId) return;
+    const caseId = resubmitConfirmId;
+    setResubmitConfirmId(null);
+    setResubmitLoading(caseId);
+    setResubmitError(null);
+    try {
+      const updated = await resubmitCase(caseId);
+      setCases((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+    } catch (e: any) {
+      // The backend may return structured errors (missing_items) or a plain string
+      const detail = e.response?.data?.detail;
+      if (detail && typeof detail === "object" && detail.message) {
+        const items: Array<{ label: string }> = detail.missing_items ?? [];
+        const list = items.map((i) => i.label).join(", ");
+        setResubmitError(
+          `${detail.message}${list ? ` Missing: ${list}` : ""}`
+        );
+      } else {
+        setResubmitError(typeof detail === "string" ? detail : "Resubmission failed.");
+      }
+    } finally {
+      setResubmitLoading(null);
+    }
+  };
+
   const handleWizardComplete = (caseId: string) => {
     setShowWizard(false);
     navigate(`/cases/${caseId}/checklist`);
@@ -118,7 +148,7 @@ export default function DashboardPage() {
       {error && <p className="text-red-600 text-sm" role="alert">{error}</p>}
 
       {loading ? (
-        <p className="text-gray-500 text-sm animate-pulse">Loading your cases\u2026</p>
+        <p className="text-gray-500 text-sm animate-pulse">Loading your cases</p>
       ) : cases.length === 0 ? (
         <div className="card text-center py-12 space-y-3">
           <p className="text-gray-500">No registration cases yet.</p>
@@ -190,14 +220,36 @@ export default function DashboardPage() {
                 </div>
               )}
               {c.status === "rejected" && (
-                <div className="rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">
+                <div className="rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800 space-y-2" role="alert">
                   <p className="font-semibold">↩ Returned — Action Required</p>
-                  <p className="mt-1">
-                    Your case was returned by demo staff. Check your{" "}
-                    <span className="font-medium">notifications</span> for staff notes,
-                    correct the issues, and resubmit.
-                  </p>
-                  <p className="mt-1 text-xs text-red-700 italic">
+                  {c.staff_notes ? (
+                    <p className="rounded bg-red-100 border border-red-200 px-3 py-2 text-red-900">
+                      <span className="font-semibold">Staff notes: </span>
+                      {c.staff_notes}
+                    </p>
+                  ) : (
+                    <p>
+                      Your case was returned by demo staff. Review the staff
+                      feedback in your notifications, correct any issues, then
+                      resubmit below.
+                    </p>
+                  )}
+                  {resubmitError && resubmitLoading === null && (
+                    <p className="rounded bg-red-200 border border-red-300 px-3 py-2 text-red-900 text-xs" role="alert">
+                      {resubmitError}
+                    </p>
+                  )}
+                  <div className="pt-1">
+                    <button
+                      onClick={() => setResubmitConfirmId(c.id)}
+                      disabled={resubmitLoading === c.id}
+                      className="btn-primary text-xs"
+                      aria-label="Update and resubmit this application for staff review"
+                    >
+                      {resubmitLoading === c.id ? "Resubmitting…" : "↩ Update and resubmit application"}
+                    </button>
+                  </div>
+                  <p className="text-xs text-red-700 italic">
                     Simulated review outcome · Not an official SCDMV determination
                   </p>
                 </div>
@@ -274,6 +326,15 @@ export default function DashboardPage() {
           caseId={confirmCaseId}
           onConfirm={handleSubmitConfirmed}
           onCancel={() => setConfirmCaseId(null)}
+        />
+      )}
+
+      {/* Resubmit confirmation modal */}
+      {resubmitConfirmId && (
+        <ResubmitConfirmModal
+          caseId={resubmitConfirmId}
+          onConfirm={handleResubmitConfirmed}
+          onCancel={() => setResubmitConfirmId(null)}
         />
       )}
     </div>

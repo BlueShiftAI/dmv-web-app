@@ -18,7 +18,7 @@ export default function Layout({ children }: Props) {
       <header className="bg-brand-900 text-white">
         <nav className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between" aria-label="Main navigation">
           <Link to="/" className="font-bold text-lg tracking-tight">
-            🚗 DMV Registration Assistant
+            🚗 DMV Vehicle Registration
           </Link>
           <div className="flex items-center gap-4 text-sm">
             {token ? (

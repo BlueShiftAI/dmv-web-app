@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from "react";
-import { useParams, Link } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -42,23 +42,35 @@ const purchaseSchema = z.object({
   purchase_date: z.string().min(1, "Required"),
 });
 
+const signatureBlockSchema = z.object({
+  typed_name: z.string().min(1, "Typed name is required").max(100),
+  signed_at: z.string(),
+});
+
+const signaturesSchema = z.object({
+  buyer: signatureBlockSchema.optional(),
+  seller: signatureBlockSchema.optional(),
+});
+
 const fullSchema = z.object({
   vehicle: vehicleSchema,
   buyer: buyerSchema,
   seller: sellerSchema,
   purchase: purchaseSchema,
+  signatures: signaturesSchema.optional(),
   additional_notes: z.string().max(1000).optional(),
 });
 
 type FormData = z.infer<typeof fullSchema>;
 
-type ActiveSection = "vehicle" | "buyer" | "seller" | "purchase" | "review";
+type ActiveSection = "vehicle" | "buyer" | "seller" | "purchase" | "signatures" | "review";
 
 const SECTIONS: { key: ActiveSection; label: string }[] = [
   { key: "vehicle", label: "Vehicle" },
   { key: "buyer", label: "Buyer" },
   { key: "seller", label: "Seller" },
   { key: "purchase", label: "Purchase" },
+  { key: "signatures", label: "Signatures" },
   { key: "review", label: "Review" },
 ];
 
@@ -83,12 +95,15 @@ export default function FormPage() {
   const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [metadata, setMetadata] = useState<any>(null);
+  // Pending typed name before the user clicks "Sign"
+  const [buyerDraft, setBuyerDraft] = useState("");
 
   const {
     register,
     handleSubmit,
     reset,
     getValues,
+    setValue,
     formState: { errors },
   } = useForm<FormData>({
     resolver: zodResolver(fullSchema),
@@ -148,7 +163,7 @@ export default function FormPage() {
     }
   };
 
-  if (loading) return <p className="text-gray-500 animate-pulse">Loading form\u2026</p>;
+  if (loading) return <p className="text-gray-500 animate-pulse">Loading form</p>;
 
   const currentValues = getValues();
 
@@ -158,7 +173,7 @@ export default function FormPage() {
         <div>
           <h1>Registration Preparation Form</h1>
           <p className="text-sm text-gray-500 mt-1">
-            Case {caseId?.slice(0, 8)}\u2026 &middot; SCDMV Form 400 (demo draft)
+            Case {caseId?.slice(0, 8)} &middot; SCDMV Form 400 (demo draft)
           </p>
         </div>
         <div className="flex gap-2">
@@ -167,14 +182,14 @@ export default function FormPage() {
             disabled={saving}
             className="btn-secondary text-sm"
           >
-            {saving ? "Saving\u2026" : saved ? "\u2713 Saved" : "Save Draft"}
+            {saving ? "Saving" : saved ? "Saved" : "Save Draft"}
           </button>
           <button
             onClick={handleDownload}
             disabled={downloading}
             className="btn-primary text-sm"
           >
-            {downloading ? "Generating\u2026" : "\u2193 Download PDF"}
+            {downloading ? "Generating" : "Download PDF"}
           </button>
         </div>
       </div>
@@ -360,6 +375,78 @@ export default function FormPage() {
         )}
 
         {/* ---------------------------------------------------------------- */}
+        {section === "signatures" && (
+          <div className="card space-y-6">
+            <div>
+              <h2>Digital Signatures (Simulated)</h2>
+              <p className="text-xs text-gray-500 mt-1">
+                Type your full name exactly as entered in the form and click <strong>Sign</strong>.
+                This creates a simulated electronic signature for this demo — it is{" "}
+                <strong>not legally binding</strong> and is not accepted by the SCDMV.
+              </p>
+            </div>
+
+            {/* Buyer signature */}
+            <div className="space-y-2">
+              <h3 className="text-sm font-semibold text-gray-700">Buyer / Applicant Signature</h3>
+              {getValues("signatures.buyer") ? (
+                <div className="rounded-md border border-green-300 bg-green-50 p-3 text-sm">
+                  <p className="font-medium text-green-800">
+                    ✓ Signed by: <span className="italic">{getValues("signatures.buyer.typed_name")}</span>
+                  </p>
+                  <p className="text-xs text-green-700 mt-0.5">
+                    {new Date(getValues("signatures.buyer.signed_at") ?? "").toLocaleString()}
+                  </p>
+                  <button
+                    type="button"
+                    className="text-xs text-red-600 underline mt-1"
+                    onClick={() => {
+                      setValue("signatures.buyer", undefined);
+                      setBuyerDraft("");
+                    }}
+                  >
+                    Clear signature
+                  </button>
+                </div>
+              ) : (
+                <div className="flex gap-2 items-end">
+                  <div className="flex-1">
+                    <Field label="Type your full name to sign *" error={undefined}>
+                      <input
+                        className="input font-serif text-lg"
+                        placeholder="Full name"
+                        value={buyerDraft}
+                        onChange={(e) => setBuyerDraft(e.target.value)}
+                      />
+                    </Field>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={buyerDraft.trim().length < 2}
+                    className="btn-primary text-sm mb-0.5"
+                    onClick={() => {
+                      setValue("signatures.buyer", {
+                        typed_name: buyerDraft.trim(),
+                        signed_at: new Date().toISOString(),
+                      });
+                      setBuyerDraft("");
+                    }}
+                  >
+                    Sign
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="card bg-yellow-50 border-yellow-200 text-xs text-yellow-800">
+              <strong>Simulation only.</strong> These signatures are stored as typed text with a
+              timestamp. They are not cryptographically verified, not legally binding, and not
+              accepted by the SCDMV as a substitute for a wet ink signature on Form 400.
+            </div>
+          </div>
+        )}
+
+        {/* ---------------------------------------------------------------- */}
         {section === "review" && (
           <div className="card space-y-4">
             <h2>Review Your Draft</h2>
@@ -369,6 +456,16 @@ export default function FormPage() {
                 { label: "Buyer", data: currentValues.buyer },
                 { label: "Seller", data: currentValues.seller },
                 { label: "Purchase", data: currentValues.purchase },
+                {
+                  label: "Buyer Signature",
+                  data: currentValues.signatures
+                    ? {
+                        buyer_signature: currentValues.signatures.buyer
+                          ? `${currentValues.signatures.buyer.typed_name} (${new Date(currentValues.signatures.buyer.signed_at).toLocaleString()})`
+                          : "Not signed",
+                      }
+                    : null,
+                },
               ].map(({ label, data }) => (
                 <div key={label}>
                   <h3 className="text-xs uppercase tracking-wide text-gray-400 mb-1">{label}</h3>
@@ -397,7 +494,7 @@ export default function FormPage() {
                 disabled={saving}
                 className="btn-primary"
               >
-                {saving ? "Saving\u2026" : "Mark Complete & Save"}
+                {saving ? "Saving" : "Mark Complete & Save"}
               </button>
               <button
                 type="button"
@@ -405,7 +502,7 @@ export default function FormPage() {
                 disabled={downloading}
                 className="btn-secondary"
               >
-                {downloading ? "Generating\u2026" : "\u2193 Download PDF Summary"}
+                {downloading ? "Generating" : "Download PDF Summary"}
               </button>
             </div>
 

@@ -186,6 +186,13 @@ class Case(Base):
     status: Mapped[CaseStatus] = mapped_column(Enum(CaseStatus), default=CaseStatus.draft)
     scenario: Mapped[str] = mapped_column(String(100), default="private_party_purchase")
     vin: Mapped[str | None] = mapped_column(String(17), index=True)
+    # Staff notes recorded at rejection (or any status change with notes).
+    # Stored here so the customer can retrieve them via the cases API without
+    # having to parse notification bodies.
+    staff_notes: Mapped[str | None] = mapped_column(Text)
+    # Timestamp of the first (or most recent) customer submission.
+    # Null for cases created before this column was added.
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=_now, onupdate=_now)
 
@@ -273,6 +280,32 @@ class Document(Base):
     checklist_item: Mapped["ChecklistItem | None"] = relationship(
         "ChecklistItem", back_populates="documents"
     )
+    review_events: Mapped[list["DocumentReviewEvent"]] = relationship(
+        "DocumentReviewEvent", back_populates="document", order_by="DocumentReviewEvent.reviewed_at"
+    )
+
+
+# ---------------------------------------------------------------------------
+# Document Review Events (append-only decision history)
+# ---------------------------------------------------------------------------
+
+class DocumentReviewEvent(Base):
+    __tablename__ = "document_review_events"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    document_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("documents.id"), nullable=False, index=True
+    )
+    reviewer_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id"), nullable=False
+    )
+    previous_status: Mapped[DocumentStatus] = mapped_column(Enum(DocumentStatus), nullable=False)
+    new_status: Mapped[DocumentStatus] = mapped_column(Enum(DocumentStatus), nullable=False)
+    note: Mapped[str | None] = mapped_column(Text)   # customer-visible explanation
+    reviewed_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+
+    document: Mapped["Document"] = relationship("Document", back_populates="review_events")
+    reviewer: Mapped["User"] = relationship("User")
 
 
 # ---------------------------------------------------------------------------

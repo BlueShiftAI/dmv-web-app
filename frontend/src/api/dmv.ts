@@ -64,6 +64,44 @@ export const uploadDocument = (
 export const deleteDocument = (caseId: string, docId: string) =>
   api.delete(`/api/cases/${caseId}/documents/${docId}`);
 
+/**
+ * Fetch a document file as a Blob using the authenticated API client.
+ * Bearer token is attached automatically by the axios interceptor.
+ * Pass download=true to request Content-Disposition: attachment.
+ */
+export const fetchDocumentBlob = (
+  caseId: string,
+  docId: string,
+  download = false,
+) =>
+  api
+    .get(`/api/cases/${caseId}/documents/${docId}/file${download ? "?download=true" : ""}`, {
+      responseType: "blob",
+    })
+    .then((r) => r.data as Blob);
+
+/**
+ * Fetch the application form summary for a case as a Blob (PDF).
+ * Staff and the case owner are authorized by the backend.
+ */
+export const fetchFormPdfBlob = (caseId: string) =>
+  api
+    .get(`/api/cases/${caseId}/draft/pdf`, { responseType: "blob" })
+    .then((r) => r.data as Blob);
+
+export const reviewDocument = (
+  caseId: string,
+  docId: string,
+  status: "reviewed" | "needs_replacement",
+  note?: string,
+) =>
+  api
+    .patch<{ id: string; previous_status: string; new_status: string }>(
+      `/api/cases/${caseId}/documents/${docId}/review`,
+      { status, note },
+    )
+    .then((r) => r.data);
+
 // Requirements
 export const getRequirements = () =>
   api.get<RequirementsResponse>("/api/requirements").then((r) => r.data);
@@ -105,6 +143,9 @@ export const getAppointmentForCase = (caseId: string) =>
 export const submitCase = (caseId: string) =>
   api.post<CaseResponse>(`/api/cases/${caseId}/submit`).then((r) => r.data);
 
+export const resubmitCase = (caseId: string) =>
+  api.post<CaseResponse>(`/api/cases/${caseId}/resubmit`).then((r) => r.data);
+
 export const updateCaseStatus = (
   caseId: string,
   status: string,
@@ -113,3 +154,26 @@ export const updateCaseStatus = (
   api
     .patch<CaseResponse>(`/api/cases/${caseId}/status`, { status, staff_notes: staffNotes })
     .then((r) => r.data);
+
+// Admin user management
+export interface AdminUser {
+  id: string;
+  email: string;
+  full_name: string;
+  role: string;
+  is_active: boolean;
+  created_at: string | null;
+}
+
+export const listStaffAccounts = () =>
+  api.get<AdminUser[]>("/api/admin/users").then((r) => r.data);
+
+export const createStaffAccount = (data: {
+  email: string;
+  full_name: string;
+  password: string;
+}) =>
+  api.post<AdminUser>("/api/admin/users", { ...data, role: "staff" }).then((r) => r.data);
+
+export const setStaffAccountActive = (userId: string, is_active: boolean) =>
+  api.patch<AdminUser>(`/api/admin/users/${userId}`, { is_active }).then((r) => r.data);

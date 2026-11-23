@@ -155,6 +155,77 @@ def generate_preparation_pdf(case_id: str, draft_data: dict) -> bytes:
             story.append(Paragraph("(Not yet filled in)", empty_style))
         story.append(Spacer(1, 0.05 * inch))
 
+    # ------------------------------------------------------------------
+    # Simulated Digital Signatures
+    # ------------------------------------------------------------------
+    signatures = draft_data.get("signatures")
+    story.append(Paragraph("Digital Signatures (Simulated)", section_title_style))
+
+    sig_disclaimer_style = ParagraphStyle(
+        "SigDisclaimer",
+        parent=styles["Normal"],
+        fontSize=7,
+        textColor=colors.HexColor("#92400e"),
+        backColor=colors.HexColor("#fef3c7"),
+        borderColor=colors.HexColor("#fcd34d"),
+        borderWidth=0.5,
+        borderPadding=(3, 5, 3, 5),
+        leading=11,
+    )
+    story.append(Paragraph(
+        "SIMULATION ONLY — These are typed-name signatures for demo purposes. "
+        "They are not cryptographically verified and are not legally binding.",
+        sig_disclaimer_style,
+    ))
+    story.append(Spacer(1, 0.08 * inch))
+
+    sig_line_style = ParagraphStyle(
+        "SigLine",
+        parent=styles["Normal"],
+        fontSize=9,
+        textColor=colors.HexColor("#374151"),
+        leading=14,
+    )
+    italic_style = ParagraphStyle(
+        "SigItalic",
+        parent=styles["Normal"],
+        fontSize=14,
+        fontName="Helvetica-Oblique",
+        textColor=colors.HexColor("#1e3a5f"),
+        leading=18,
+    )
+
+    # Seller signature is not collected in the current demonstration workflow.
+    # Historical drafts that contain a seller signature block are not affected —
+    # the data is preserved in the database; it is simply not printed here.
+    for party in ("buyer",):
+        label_text = "Buyer / Applicant"
+        sig_block = signatures.get(party) if signatures else None
+        story.append(Paragraph(f"<b>{label_text} Signature</b>", sig_line_style))
+        story.append(Spacer(1, 0.04 * inch))
+        if sig_block and sig_block.get("typed_name"):
+            # Render the typed name in an italic font to simulate a signature
+            story.append(Paragraph(sig_block["typed_name"], italic_style))
+            ts = sig_block.get("signed_at", "")
+            try:
+                from datetime import timezone as _tz
+                from datetime import datetime as _dt
+                signed_dt = _dt.fromisoformat(ts.replace("Z", "+00:00"))
+                ts_display = signed_dt.astimezone(_tz.utc).strftime("%Y-%m-%d %H:%M UTC")
+            except Exception:
+                ts_display = ts
+            story.append(Paragraph(f"Signed: {ts_display}", sig_line_style))
+        else:
+            story.append(Paragraph("(Not signed)", ParagraphStyle(
+                "SigEmpty",
+                parent=styles["Normal"],
+                fontSize=9,
+                textColor=colors.HexColor("#9ca3af"),
+                leftIndent=6,
+            )))
+        story.append(HRFlowable(width="100%", thickness=0.3, color=colors.HexColor("#d1d5db")))
+        story.append(Spacer(1, 0.08 * inch))
+
     # Additional notes
     notes = draft_data.get("additional_notes")
     if notes:

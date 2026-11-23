@@ -55,6 +55,18 @@ class PurchaseInfo(BaseModel):
     sale_type: str = "private_party"
 
 
+class SignatureBlock(BaseModel):
+    """Simulated digital signature — typed name + captured timestamp."""
+    typed_name: Annotated[str, Field(min_length=1, max_length=100, description="Name typed by signer")]
+    signed_at: Annotated[str, Field(description="ISO-8601 timestamp when signature was captured")]
+
+
+class SignaturesSection(BaseModel):
+    """Buyer and seller simulated signatures."""
+    buyer: SignatureBlock | None = None
+    seller: SignatureBlock | None = None
+
+
 class Form400Draft(BaseModel):
     """
     Full Form 400 draft — all sections combined.
@@ -64,6 +76,7 @@ class Form400Draft(BaseModel):
     buyer: BuyerInfo | None = None
     seller: SellerInfo | None = None
     purchase: PurchaseInfo | None = None
+    signatures: SignaturesSection | None = None
 
     # Checklist-driven conditionals
     has_odometer_disclosure: bool | None = None
@@ -86,11 +99,12 @@ FORM_400_METADATA = {
         {"key": "buyer", "label": "Buyer / Applicant Information"},
         {"key": "seller", "label": "Seller Information"},
         {"key": "purchase", "label": "Purchase Details"},
+        {"key": "signatures", "label": "Digital Signatures (Simulated)"},
     ],
     "disclaimer": (
         "This is a demo preparation summary, not an official SCDMV form. "
-        "Electronic signatures and generated PDFs are not accepted by the SCDMV. "
-        "You must complete and sign the actual Form 400 at the DMV office."
+        "Simulated digital signatures are for demonstration purposes only and are "
+        "not legally binding. You must complete and sign the actual Form 400 at the DMV office."
     ),
     "source_verified": False,
 }

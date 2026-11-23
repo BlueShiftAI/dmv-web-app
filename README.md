@@ -26,6 +26,13 @@ Features implemented:
 | 6 | Staff dashboard — queue controls, metrics, notifications | ✅ Complete |
 | 7 | In-app + browser turn-alert notifications | ✅ Complete |
 | 8 | IBM watsonx Orchestrate assistant (mock + real mode) | ✅ Complete |
+| 9 | Dual-portal architecture — `frontend/` (customer) + `internal/` (staff/admin) | ✅ Complete |
+| 10 | Admin user management — create/activate/deactivate staff; audit log | ✅ Complete |
+| 11 | Registration role-lock — public signup always creates customer accounts | ✅ Complete |
+| 12 | Simulated digital signatures — typed-name + timestamp on Form 400 draft | ✅ Complete |
+| 13 | Per-document review by staff; case approval gate requires all docs reviewed/waived | ✅ Complete |
+| 14 | Staff Case Review page — full case detail, form data, document view/download, approve/reject | ✅ Complete |
+| 15 | Customer resubmission after rejection; staff rejection notes visible on customer dashboard | ✅ Complete |
 
 ---
 
@@ -63,15 +70,23 @@ docker compose up --build
 This starts:
 - **PostgreSQL** on port 5432
 - **FastAPI backend** on http://localhost:8000
-- **React frontend** on http://localhost:5173
+- **Customer frontend** on http://localhost:5173
 
-### 3 — Run database migrations
+### 3 — Start the internal staff/admin portal (separate terminal)
+
+```bash
+cd internal
+npm install
+npm run dev      # Starts internal portal on http://localhost:5174
+```
+
+### 4 — Run database migrations
 
 ```bash
 docker compose exec backend alembic upgrade head
 ```
 
-### 4 — Load synthetic seed data
+### 5 — Load synthetic seed data
 
 ```bash
 docker compose exec backend python -m app.seed
@@ -79,11 +94,12 @@ docker compose exec backend python -m app.seed
 
 The seed script prints login credentials and demo VINs to the console.
 
-### 5 — Open the app
+### 6 — Open the app
 
 | URL | Description |
 |-----|-------------|
-| http://localhost:5173 | Customer-facing web app |
+| http://localhost:5173 | Customer portal (public-facing) |
+| http://localhost:5174 | Internal portal (staff and admin only) |
 | http://localhost:8000/api/docs | Swagger UI (all API endpoints) |
 | http://localhost:8000/api/redoc | ReDoc API reference |
 
@@ -146,17 +162,20 @@ pytest tests/ -q             # quiet summary
 pytest tests/test_staff.py   # single file
 ```
 
-Current coverage: **82 tests, 82 pass**
+Current coverage: **~150 tests**
 
 | Test file | What it covers |
 |-----------|---------------|
 | `test_health.py` | Health check, OpenAPI, docs endpoints |
 | `test_auth.py` | Register, login, duplicate email, wrong password |
-| `test_cases.py` | Case creation, scenario guard, auth |
-| `test_draft.py` | Form draft save/resume, PDF generation, requirements, lookups |
+| `test_admin.py` | Registration role-lock, admin CRUD, deactivation, audit events |
+| `test_cases.py` | Case creation, scenario guard, auth, staff lifecycle, resubmit (9 tests) |
+| `test_draft.py` | Form draft save/resume, PDF generation, requirements, lookups, seller-sig regression |
 | `test_booking.py` | Booking, double-booking prevention, cancel/rebook, queue, estimator |
 | `test_staff.py` | Staff queue controls, metrics, notifications |
 | `test_orchestrate.py` | Tool endpoints, mock chat, confirm_token gate, auth |
+| `test_document_review.py` | Per-document review transitions, permissions, approval gate (~29 tests) |
+| `test_case_review.py` | Staff read access, authenticated file serve, document review, case status (~21 tests) |
 
 ### End-to-end tests (Playwright)
 
@@ -227,12 +246,15 @@ Full list with descriptions in [`.env.example`](.env.example).
 
 ## Demo Accounts (after running seed)
 
-| Email | Password | Role |
-|-------|----------|------|
-| alice.demo@example.com | DemoPass1! | customer |
-| bob.demo@example.com | DemoPass1! | customer |
-| carol.demo@example.com | DemoPass1! | customer |
-| staff.demo@example.com | StaffPass1! | staff |
+| Email | Password | Role | Portal |
+|-------|----------|------|--------|
+| alice.demo@example.com | DemoPass1! | customer | http://localhost:5173 |
+| bob.demo@example.com | DemoPass1! | customer | http://localhost:5173 |
+| carol.demo@example.com | DemoPass1! | customer | http://localhost:5173 |
+| staff.demo@example.com | StaffPass1! | staff | http://localhost:5174 |
+| admin.demo@example.com | AdminPass1! | admin | http://localhost:5174 |
+
+The admin account has full access to the internal portal, including user management (create/activate/deactivate staff accounts) and all staff queue controls.
 
 ## Demo VINs
 
@@ -280,31 +302,45 @@ dmv-web-app/
 ├── docker-compose.yml
 ├── README.md
 │
-├── frontend/
+├── frontend/                  ← Customer portal (port 5173)
 │   ├── src/
 │   │   ├── api/               Axios client + typed API functions
 │   │   ├── components/        Layout, DisclaimerBanner, NotificationBell,
 │   │   │                      AssistantWidget
 │   │   ├── features/
-│   │   │   ├── auth/          Zustand auth store (persist)
+│   │   │   ├── auth/          Zustand auth store (dmv-auth localStorage key)
 │   │   │   └── wizard/        Intake wizard component
-│   │   ├── pages/             One component per route
-│   │   └── types/             Shared TypeScript types
+│   │   ├── pages/             One component per route (11 pages)
+│   │   └── types/api.ts       All shared TypeScript response types
 │   ├── e2e/                   ← lives here via playwright.config.ts
 │   ├── package.json
 │   ├── vite.config.ts
 │   └── playwright.config.ts
 │
+├── internal/                  ← Staff/admin portal (port 5174)
+│   ├── src/
+│   │   ├── api/               client.ts (Axios), internal.ts (typed API fns)
+│   │   ├── components/        InternalLayout (indigo palette, no widget)
+│   │   ├── features/auth/     Zustand auth store (dmv-internal-auth key)
+│   │   └── pages/             LoginPage, StaffCasesPage, CaseReviewPage,
+│   │                          AdminPage, NotFoundPage
+│   ├── index.html             noindex meta tag
+│   ├── package.json
+│   ├── vite.config.ts         Port 5174, same /api proxy
+│   └── tailwind.config.js     Indigo palette distinct from customer app
+│
 ├── backend/
 │   ├── app/
 │   │   ├── models/models.py   All 14 SQLAlchemy ORM tables
-│   │   ├── routers/           One router per domain (12 files)
+│   │   ├── routers/           One router per domain (13 files)
+│   │   │   └── admin.py       User management (require_admin) +
+│   │   │                      simulation control (require_staff)
 │   │   ├── services/          Auth, deps, queue estimator,
 │   │   │                      queue simulator, Orchestrate service
 │   │   ├── schemas/           Pydantic Form 400 schema
 │   │   └── requirements_config/  SC DMV rules as structured config
 │   ├── migrations/            Alembic versions
-│   ├── tests/                 pytest suite (82 tests)
+│   ├── tests/                 pytest suite (111 tests)
 │   ├── requirements.txt
 │   └── seed.py
 │
@@ -386,19 +422,26 @@ Web Push (background alerts) requires VAPID key setup — see `.env.example`.
 
 ## Known Limitations
 
-- **Node.js / Docker not installed** — If Node.js is absent the frontend cannot
+- **Node.js / Docker not installed** — If Node.js is absent neither frontend can
   be compiled or dev-served. Backend tests work without Node.js or Docker.
 - **No real SCDMV integration** — Tax, ownership, queue, and appointment data
   are entirely synthetic.
-- **Electronic signatures not accepted** — Generated PDFs are preparation
-  summaries only, not officially accepted forms.
+- **Simulated digital signatures** — Signatures are typed-name + timestamp captures
+  for demo purposes only. They are not cryptographically verified, not legally binding,
+  and not accepted by the SCDMV. Generated PDFs are preparation summaries, not
+  officially accepted forms.
 - **OCR / document authenticity** — Not implemented; deferred to a future milestone.
 - **Web Push (background notifications)** — Requires VAPID key generation and
   a service worker; in-app polling notifications work without it.
-- **Alembic migration** covers the initial schema. The `Notification` table added
-  in M5 is reflected in the ORM but may need a new migration if running against
-  an existing PostgreSQL instance. For fresh installs `alembic upgrade head`
-  creates all tables correctly via `CREATE TABLE IF NOT EXISTS`.
+- **Shared code not extracted** — `authStore.ts` and `api/client.ts` are duplicated
+  between `frontend/` and `internal/`. They should be extracted to a shared
+  package if the codebase grows.
+- **internal/ not in Docker Compose** — The internal portal is started separately
+  with `npm run dev` in `internal/`. Adding it to Docker Compose requires approval.
+- **Document file serving uses blob URLs** — The staff Case Review page fetches files
+  via authenticated axios and creates temporary `blob:` object URLs. Blob URLs are
+  revoked on component unmount. A production deployment should use short-lived
+  signed URLs (S3/COS) instead.
 
 ---
 

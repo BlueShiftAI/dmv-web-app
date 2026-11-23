@@ -10,6 +10,14 @@ export interface CaseResponse {
   vin: string | null;
   created_at: string | null;
   updated_at: string | null;
+  /** Staff notes recorded at rejection (null until staff writes them). */
+  staff_notes: string | null;
+  /**
+   * ISO-8601 UTC timestamp of the customer's first successful submission.
+   * Null for cases created before the submitted_at column was added —
+   * displayed as "Not recorded" in the UI.
+   */
+  submitted_at: string | null;
 }
 
 export interface ChecklistItem {
@@ -32,6 +40,8 @@ export interface DocumentRecord {
   status: "uploaded_pending" | "reviewed" | "needs_replacement";
   checklist_item_id: string | null;
   created_at: string;
+  reviewed_at: string | null;
+  staff_notes: string | null;
 }
 
 export interface VehicleInfo {

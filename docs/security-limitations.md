@@ -128,14 +128,36 @@ Every approval notification sent to users explicitly states:
 
 ---
 
-## 10. No Audit Log Enforcement
+## 10. Partial Audit Log Enforcement
 
-**Risk:** The `audit_events` table exists in the schema but is not yet written
-to by any router. Sensitive actions (login, document upload, case submission,
-staff approval) are not currently audited.
+**Risk:** The `audit_events` table is written to for admin user-management actions
+(`admin.create_staff`, `admin.activate_user`, `admin.deactivate_user`). Other
+sensitive actions (login, document upload, case submission) are not yet audited.
 
-**Required action before deployment:** Instrument audit event writes at each
-sensitive action endpoint.
+**Partially addressed:** Per-document review decisions are recorded in the
+`document_review_events` table (reviewer, timestamps, previous/new status, note),
+providing a complete decision history for every document. This is separate from
+the `audit_events` table but covers the highest-risk staff action.
+
+**Required action before deployment:** Extend `audit_events` to login,
+document upload, and case submission endpoints. Consider mirroring
+document review events into `audit_events` for a unified audit trail.
+
+---
+
+## 12. Document Review Is Simulated
+
+**Risk:** The per-document "Approved" status in this app means a staff member
+accepted the document for this demonstration workflow. It does not verify:
+- Document authenticity or forgery
+- Identity of the person depicted
+- Ownership of the vehicle
+- Legal validity of any form or certificate
+
+Every review response explicitly labels the outcome as a demo-only decision.
+Staff and customer views both display: *"Approved means accepted for this
+demonstration workflow only — not a verification of authenticity, identity,
+or legal validity."*
 
 ---
 
@@ -149,6 +171,24 @@ access to the specific Orchestrate agent used by this application.
 
 ---
 
-*Last updated: Case lifecycle milestone.*
+## 13. Document File Access via Blob URLs
+
+The staff portal fetches document files using authenticated `axios` requests and
+constructs temporary `blob:` object URLs in the browser. This avoids the
+alternative anti-pattern of embedding the JWT as a query parameter in `<a href>`.
+
+**Remaining limitation:** Blob object URLs are stored in React component state
+and revoked on unmount. If a tab crash or hard navigation prevents the unmount
+callback from running, temporary blob URLs may persist in browser memory until
+the tab is closed.
+
+**Acceptable for demo.** A production deployment should serve files via
+short-lived signed URLs (e.g. S3 presigned URLs or COS signed URLs) so that
+no token is embedded in a URL and no client-side cleanup is required.
+
+---
+
+*Last updated: Case Review feature — staff read access, authenticated document
+serve, per-document review, case status update, resubmit after rejection.*
 *This document must be reviewed and updated before any deployment outside of a
 local development environment.*

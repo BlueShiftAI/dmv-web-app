@@ -93,7 +93,7 @@ export default function ChecklistPage() {
         <div>
           <h1>Registration Checklist</h1>
           <p className="text-sm text-gray-500 mt-1">
-            Case {caseId?.slice(0, 8)}\u2026 &middot; Private-Party Purchase &middot; York County, SC
+            Case {caseId?.slice(0, 8)} &middot; Private-Party Purchase &middot; York County, SC
           </p>
         </div>
         <div className="text-right">
@@ -170,7 +170,7 @@ export default function ChecklistPage() {
                       <p className="font-medium text-sm">{item.label}</p>
                       {item.condition_note && (
                         <p className="text-xs text-amber-700 mt-1 font-medium">
-                          \u2139\uFE0F {item.condition_note}
+                          {item.condition_note}
                         </p>
                       )}
                       {item.description && (
@@ -202,7 +202,7 @@ export default function ChecklistPage() {
             maxLength={17}
           />
           <button onClick={runLookups} disabled={lookingUp} className="btn-primary text-sm flex-shrink-0">
-            {lookingUp ? "Looking up\u2026" : "Look Up"}
+            {lookingUp ? "Looking up" : "Look Up"}
           </button>
         </div>
         {lookupError && <p className="text-red-600 text-xs" role="alert">{lookupError}</p>}

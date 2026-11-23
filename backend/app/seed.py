@@ -6,7 +6,7 @@ Run with:
 
 Creates:
   - 1 Rock Hill demo location + 1 fictional "Lakeview" demo location
-  - 3 demo customer accounts + 1 demo staff account
+  - 3 demo customer accounts + 1 demo staff account + 1 demo admin account
   - Appointment slots for the next 5 business days
   - Synthetic tax records (paid, unpaid, not_found) for demo VINs
   - Synthetic ownership records for demo VINs
@@ -58,6 +58,12 @@ DEMO_USERS = [
         "full_name": "Sam Staff",
         "password": "StaffPass1!",
         "role": UserRole.staff,
+    },
+    {
+        "email": "admin.demo@example.com",
+        "full_name": "Alex Admin",
+        "password": "AdminPass1!",
+        "role": UserRole.admin,
     },
 ]
 
@@ -236,7 +242,8 @@ def run_seed() -> None:
         print("\n✅ Seed complete.")
         print("\nDemo accounts:")
         for u in DEMO_USERS:
-            print(f"  {u['email']} / {u['password']}  ({u['role'].value})")
+            portal = "http://localhost:5174" if u["role"].value in ("staff", "admin") else "http://localhost:5173"
+            print(f"  {u['email']} / {u['password']}  ({u['role'].value})  → {portal}")
         print("\nDemo VINs:")
         for r in DEMO_TAX_RECORDS:
             print(f"  {r['vin']}  — tax: {r['status'].value}")

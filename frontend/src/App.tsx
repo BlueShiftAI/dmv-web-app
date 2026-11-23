@@ -12,6 +12,7 @@ import DocumentsPage from "./pages/DocumentsPage";
 import BookingPage from "./pages/BookingPage";
 import QueuePage from "./pages/QueuePage";
 import StaffPage from "./pages/StaffPage";
+import StaffCaseReviewPage from "./pages/StaffCaseReviewPage";
 import NotFoundPage from "./pages/NotFoundPage";
 import { useAuthStore } from "./features/auth/authStore";
 
@@ -21,7 +22,8 @@ function PrivateRoute({ children }: { children: React.ReactNode }) {
 }
 
 function StaffRoute({ children }: { children: React.ReactNode }) {
-  const { token, role } = useAuthStore((s) => ({ token: s.token, role: s.role }));
+  const token = useAuthStore((s) => s.token);
+  const role = useAuthStore((s) => s.role);
   if (!token) return <Navigate to="/login" replace />;
   if (role !== "staff" && role !== "admin") return <Navigate to="/dashboard" replace />;
   return <>{children}</>;
@@ -63,6 +65,10 @@ export default function App() {
           <Route
             path="/staff"
             element={<StaffRoute><StaffPage /></StaffRoute>}
+          />
+          <Route
+            path="/staff/cases/:caseId"
+            element={<StaffRoute><StaffCaseReviewPage /></StaffRoute>}
           />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>

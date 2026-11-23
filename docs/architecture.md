@@ -3,9 +3,22 @@
 ## Overview
 
 DMV Registration Assistant is a **modular monolith** in a single Git repository.
-React/TypeScript frontend, FastAPI/Python backend, PostgreSQL database, all
-containerised with Docker Compose. IBM watsonx Orchestrate is an optional
-server-side integration.
+Two React/TypeScript frontends (customer portal and internal staff/admin portal),
+one FastAPI/Python backend, PostgreSQL database, all containerised with Docker Compose.
+IBM watsonx Orchestrate is an optional server-side integration.
+
+### Portal Separation
+
+| Portal | Directory | Port | Audience | Auth |
+|--------|-----------|------|----------|------|
+| Customer | `frontend/` | 5173 | Public | JWT, `dmv-auth` localStorage key |
+| Internal | `internal/` | 5174 | Staff & admin only | JWT, `dmv-internal-auth` localStorage key |
+
+Both portals talk to the same FastAPI backend. **Backend authorization
+(`require_staff`, `require_admin`) is the security boundary.** The portal
+separation prevents the staff bundle from being delivered to customer browsers
+and provides a visually distinct surface for privileged work. It does not by
+itself make backend endpoints secure — that is enforced at every protected route.
 
 ```
 Browser (React + Vite)
@@ -50,21 +63,32 @@ Browser (React + Vite)
 
 ```
 dmv-web-app/
-├── frontend/
+├── frontend/                  Customer portal — port 5173
 │   └── src/
 │       ├── api/               client.ts (Axios + interceptors), dmv.ts (typed fns)
 │       ├── components/        Layout, DisclaimerBanner, NotificationBell,
 │       │                      AssistantWidget
-│       ├── features/auth/     Zustand auth store (token, role, fullName)
+│       ├── features/auth/     Zustand auth store (dmv-auth key)
 │       ├── features/wizard/   IntakeWizard (3-step new-case flow)
 │       ├── pages/             One component per route (11 pages)
 │       └── types/api.ts       All shared TypeScript response types
+│
+├── internal/                  Staff/admin portal — port 5174
+│   └── src/
+│       ├── api/               client.ts (Axios + interceptors),
+│       │                      internal.ts (admin + staff typed fns)
+│       ├── components/        InternalLayout (indigo palette, no AssistantWidget)
+│       ├── features/auth/     Zustand auth store (dmv-internal-auth key)
+│       └── pages/             LoginPage, StaffCasesPage, CaseReviewPage,
+│                              AdminPage, NotFoundPage
 │
 ├── backend/
 │   └── app/
 │       ├── models/models.py   14 SQLAlchemy ORM tables (see Data Model below)
 │       ├── schemas/           Pydantic Form 400 field schema (validation)
-│       ├── routers/           12 FastAPI routers (one per domain)
+│       ├── routers/           13 FastAPI routers (one per domain)
+│       │   └── admin.py       User management (require_admin) +
+│       │                      simulation control (require_staff)
 │       ├── services/
 │       │   ├── auth_service.py   bcrypt hash/verify, JWT encode/decode
 │       │   ├── deps.py           get_current_user, require_staff, require_admin
@@ -79,11 +103,11 @@ dmv-web-app/
                                Orchestrate setup, security limitations
 ```
 
-## Data Model (14 tables)
+## Data Model (15 tables)
 
 ```
 users ──────────────┬── cases ──────────────┬── form_drafts
-                    │                       ├── checklist_items ── documents
+                    │                       ├── checklist_items ── documents ── document_review_events
                     │                       ├── appointments ── slots ── locations
                     │                       └── queue_entries ── queue_events
                     ├── push_subscriptions
@@ -106,22 +130,26 @@ Key ORM relationships:
 
 All times stored as UTC naive datetimes; displayed in `America/New_York`.
 
-## API Surface (12 routers)
+## API Surface (13 routers)
 
 | Prefix | Auth | Description |
 |--------|------|-------------|
-| `/api/auth` | None | Register, login → JWT |
+| `/api/auth` | None | Register (customer-only), login → JWT |
 | `/api/cases` | User | CRUD for registration cases |
 | `/api/cases/{id}/checklist` | Owner | Checklist items + lookups |
 | `/api/cases/{id}/draft` | Owner | Form 400 draft + PDF stream |
 | `/api/cases/{id}/documents` | Owner/Staff | Upload, list, delete |
+| `/api/cases/{id}/documents/{doc_id}/file` | Owner/Staff | Authenticated file stream (blob) |
+| `/api/cases/{id}/documents/{doc_id}/review` | **Staff** | Approve or request correction |
 | `/api/appointments` | User | Slot listing, booking, check-in, cancel |
 | `/api/queue` | User | Snapshot, SSE stream, walk-in, public locations |
 | `/api/lookup` | User | Simulated tax + ownership |
 | `/api/staff` | Staff | Queue controls, appointments, metrics |
 | `/api/notifications` | User | In-app alerts CRUD |
 | `/api/orchestrate` | User | Chat proxy + 8 tool endpoints |
-| `/api/admin` | Staff | Simulation trigger, location listing |
+| `/api/admin/users` | **Admin** | Create staff, list, activate/deactivate |
+| `/api/admin/simulate` | Staff | Simulation trigger |
+| `/api/admin/locations` | Staff | Location listing |
 
 ## Key Design Decisions
 
@@ -181,17 +209,20 @@ to polling if SSE fails.
 
 | Layer | Tool | DB | Notes |
 |-------|------|----|-------|
-| Unit + integration | pytest + TestClient | SQLite in-memory | No Docker needed; 82 tests |
+| Unit + integration | pytest + TestClient | SQLite in-memory | No Docker needed; ~150 tests |
 | End-to-end | Playwright | Running stack | Covers full user journeys |
 
 Test files:
 - `test_health.py` — health check, OpenAPI
 - `test_auth.py` — registration, login, guards
-- `test_cases.py` — case lifecycle, scenario guard
-- `test_draft.py` — draft save/resume, PDF, requirements, lookups
+- `test_admin.py` — registration role-lock, admin CRUD, deactivation, audit events (22 tests)
+- `test_cases.py` — case lifecycle, scenario guard, staff transitions, resubmit (9 tests)
+- `test_draft.py` — draft save/resume, PDF, requirements, lookups, seller-sig regression
 - `test_booking.py` — booking, double-booking, cancel, queue, estimator
 - `test_staff.py` — queue controls, metrics, notifications (16 tests)
 - `test_orchestrate.py` — tool endpoints, mock chat, confirm_token, auth (23 tests)
+- `test_document_review.py` — per-document review transitions, permissions, history, approval gate, compatibility (~29 tests)
+- `test_case_review.py` — staff read access, authenticated file serve, document review, case status update (~21 tests)
 
 ## Security Limitations (Demo Context)
 
@@ -200,8 +231,10 @@ See [`docs/security-limitations.md`](security-limitations.md) for the full analy
 Summary:
 1. JWT secret must be rotated before any non-local deployment
 2. Demo auth uses email/password only; production requires MFA and proper IdP
-3. Uploaded files are not scanned for malware
-4. Database runs without TLS in local Docker
-5. No rate limiting, account lockout, or CSRF protection
-6. SSE token-in-URL is acceptable for demo but not for production over HTTP
-7. The system is not production-ready or legally compliant
+3. Public registration is locked to customer role — staff created by admin only
+4. Backend authorization (`require_staff`, `require_admin`, `is_active`) is the real boundary
+5. Uploaded files are not scanned for malware
+6. Database runs without TLS in local Docker
+7. No rate limiting, account lockout, or CSRF protection
+8. SSE token-in-URL is acceptable for demo but not for production over HTTP
+9. The system is not production-ready or legally compliant

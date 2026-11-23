@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { listLocations, updateCaseStatus } from "../api/dmv";
 import { api } from "../api/client";
 import type { CaseResponse, LocationResponse } from "../types/api";
@@ -445,34 +446,52 @@ export default function StaffPage() {
             <div className="space-y-4">
               {pendingCases.map((c) => (
                 <div key={c.id} className="card space-y-3">
-                  <div className="flex items-center gap-3 flex-wrap">
-                    <span className="font-mono text-sm">{c.id.slice(0, 8)}&hellip;</span>
-                    <span className={
-                      "text-xs rounded-full px-2 py-0.5 font-medium " +
-                      (CASE_STATUS_CHIP[c.status] ?? "bg-gray-100 text-gray-600")
-                    }>
-                      {c.status.replace("_", " ")}
-                    </span>
-                    {c.vin && (
-                      <span className="text-xs text-gray-500">
-                        VIN: <span className="font-mono">{c.vin}</span>
+                  <div className="flex items-start justify-between gap-3 flex-wrap">
+                    <div className="flex items-center gap-3 flex-wrap">
+                      <span className="font-mono text-sm">{c.id.slice(0, 8)}&hellip;</span>
+                      <span className={
+                        "text-xs rounded-full px-2 py-0.5 font-medium " +
+                        (CASE_STATUS_CHIP[c.status] ?? "bg-gray-100 text-gray-600")
+                      }>
+                        {c.status.replace("_", " ")}
+                      </span>
+                      {c.vin && (
+                        <span className="text-xs text-gray-500">
+                          VIN: <span className="font-mono">{c.vin}</span>
+                        </span>
+                      )}
+                    </div>
+                    {/* Review case button — links to dedicated staff review page */}
+                    <Link
+                      to={`/staff/cases/${c.id}`}
+                      className="btn-primary text-xs flex-shrink-0"
+                      aria-label={`Review case ${c.id.slice(0, 8)}`}
+                    >
+                      🔍 Review case
+                    </Link>
+                  </div>
+
+                  {/* Original submission date */}
+                  <p className="text-xs text-gray-500">
+                    <span className="font-medium">Original submission:</span>{" "}
+                    {c.submitted_at ? (
+                      <span data-testid={`submitted-at-${c.id}`}>
+                        {new Date(c.submitted_at).toLocaleString("en-US", {
+                          month:        "short",
+                          day:          "numeric",
+                          year:         "numeric",
+                          hour:         "numeric",
+                          minute:       "2-digit",
+                          timeZoneName: "short",
+                        })}
+                      </span>
+                    ) : (
+                      <span className="italic text-gray-400" data-testid={`submitted-at-${c.id}`}>
+                        Not recorded
                       </span>
                     )}
-                  </div>
-                  <div>
-                    <label className="label text-xs" htmlFor={`notes-${c.id}`}>
-                      Staff notes (optional)
-                    </label>
-                    <input
-                      id={`notes-${c.id}`}
-                      className="input text-sm mt-1"
-                      placeholder="e.g. Missing lien release"
-                      value={staffNotesInput[c.id] ?? ""}
-                      onChange={(e) =>
-                        setStaffNotesInput((prev) => ({ ...prev, [c.id]: e.target.value }))
-                      }
-                    />
-                  </div>
+                  </p>
+
                   <div className="flex gap-2 flex-wrap">
                     {c.status === "submitted" && (
                       <button
@@ -480,27 +499,10 @@ export default function StaffPage() {
                         disabled={caseActionLoading === c.id}
                         className="btn-secondary text-xs"
                       >
-                        {caseActionLoading === c.id ? "…" : "🔍 Start Review"}
+                        {caseActionLoading === c.id ? "…" : "Start Review"}
                       </button>
                     )}
-                    {c.status === "in_review" && (
-                      <>
-                        <button
-                          onClick={() => handleCaseAction(c.id, "approved")}
-                          disabled={caseActionLoading === c.id}
-                          className="btn-primary text-xs"
-                        >
-                          {caseActionLoading === c.id ? "…" : "✓ Approve"}
-                        </button>
-                        <button
-                          onClick={() => handleCaseAction(c.id, "rejected")}
-                          disabled={caseActionLoading === c.id}
-                          className="btn-secondary text-xs"
-                        >
-                          {caseActionLoading === c.id ? "…" : "✗ Return to Customer"}
-                        </button>
-                      </>
-                    )}
+                    {c.status === "in_review"}
                   </div>
                 </div>
               ))}

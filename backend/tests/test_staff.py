@@ -10,10 +10,43 @@ from datetime import datetime, timedelta, timezone
 # Shared helpers (same pattern as test_booking.py)
 # ---------------------------------------------------------------------------
 
-def _register(client, email, role="customer"):
+def _register(client, email, role="customer", db_session=None):
+    """
+    Register a user and return (token, user_id).
+    Customers use the public API. Staff/admin go through direct DB insert
+    because public registration is locked to customer role after M1.
+    db_session required when role != "customer".
+    """
+    if role != "customer":
+        assert db_session is not None, "db_session required for non-customer roles"
+        from app.models.models import User, UserRole
+        from app.services.auth_service import hash_password
+        existing = db_session.query(User).filter(User.email == email).first()
+        if not existing:
+            u = User(
+                email=email,
+                full_name="Test User",
+                hashed_password=hash_password("TestPass1!"),
+                role=UserRole(role),
+                is_active=True,
+            )
+            db_session.add(u)
+            db_session.commit()
+            db_session.refresh(u)
+        else:
+            u = existing
+        r = client.post(
+            "/api/auth/login",
+            data={"username": email, "password": "TestPass1!"},
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+        )
+        assert r.status_code == 200, r.text
+        d = r.json()
+        return d["access_token"], d["user_id"]
+
     r = client.post("/api/auth/register", json={
         "email": email, "full_name": "Test User",
-        "password": "TestPass1!", "role": role,
+        "password": "TestPass1!",
     })
     assert r.status_code == 201, r.text
     d = r.json()
@@ -75,7 +108,7 @@ class TestStaffQueueList:
         assert r.status_code == 403
 
     def test_staff_can_view_queue(self, client, db_session):
-        staff_token, _ = _register(client, "staffview@example.com", role="staff")
+        staff_token, _ = _register(client, "staffview@example.com", role="staff", db_session=db_session)
         cust_token, _ = _register(client, "custview@example.com", role="customer")
         loc_id = _make_location(db_session)
         case_id = _make_case(client, cust_token)
@@ -90,7 +123,7 @@ class TestStaffQueueList:
         assert "flagged" in data[0]
 
     def test_completed_entries_excluded(self, client, db_session):
-        staff_token, _ = _register(client, "staffcomp@example.com", role="staff")
+        staff_token, _ = _register(client, "staffcomp@example.com", role="staff", db_session=db_session)
         cust_token, _ = _register(client, "custcomp@example.com", role="customer")
         loc_id = _make_location(db_session)
         case_id = _make_case(client, cust_token)
@@ -107,7 +140,7 @@ class TestStaffQueueList:
 
 class TestCallAction:
     def test_call_waiting_entry(self, client, db_session):
-        staff_token, _ = _register(client, "staffcall@example.com", role="staff")
+        staff_token, _ = _register(client, "staffcall@example.com", role="staff", db_session=db_session)
         cust_token, cust_id = _register(client, "custcall@example.com", role="customer")
         loc_id = _make_location(db_session)
         case_id = _make_case(client, cust_token)
@@ -127,7 +160,7 @@ class TestCallAction:
         assert entry.called_at is not None
 
     def test_call_creates_notification(self, client, db_session):
-        staff_token, _ = _register(client, "staffnotif@example.com", role="staff")
+        staff_token, _ = _register(client, "staffnotif@example.com", role="staff", db_session=db_session)
         cust_token, cust_id = _register(client, "custnotif@example.com", role="customer")
         loc_id = _make_location(db_session)
         case_id = _make_case(client, cust_token)
@@ -144,7 +177,7 @@ class TestCallAction:
         assert any(n["notification_type"] == "called" for n in notifs)
 
     def test_cannot_call_non_waiting(self, client, db_session):
-        staff_token, _ = _register(client, "staffcallbad@example.com", role="staff")
+        staff_token, _ = _register(client, "staffcallbad@example.com", role="staff", db_session=db_session)
         cust_token, _ = _register(client, "custcallbad@example.com", role="customer")
         loc_id = _make_location(db_session)
         case_id = _make_case(client, cust_token)
@@ -161,7 +194,7 @@ class TestCallAction:
 
 class TestQueueActions:
     def _setup(self, client, db_session, suffix):
-        staff_token, _ = _register(client, f"staff{suffix}@example.com", role="staff")
+        staff_token, _ = _register(client, f"staff{suffix}@example.com", role="staff", db_session=db_session)
         cust_token, _ = _register(client, f"cust{suffix}@example.com", role="customer")
         loc_id = _make_location(db_session)
         case_id = _make_case(client, cust_token)
@@ -233,7 +266,7 @@ class TestQueueActions:
 
 class TestMetrics:
     def test_metrics_empty_location(self, client, db_session):
-        staff_token, _ = _register(client, "staffmetrics@example.com", role="staff")
+        staff_token, _ = _register(client, "staffmetrics@example.com", role="staff", db_session=db_session)
         loc_id = _make_location(db_session)
 
         r = client.get(f"/api/staff/metrics/{loc_id}", headers=_headers(staff_token))
@@ -246,7 +279,7 @@ class TestMetrics:
         assert "completions_by_hour" in data
 
     def test_metrics_after_simulation(self, client, db_session):
-        staff_token, uid = _register(client, "staffsim@example.com", role="staff")
+        staff_token, uid = _register(client, "staffsim@example.com", role="staff", db_session=db_session)
         loc_id = _make_location(db_session)
 
         from app.services.queue_simulator import run_simulation
@@ -283,7 +316,7 @@ class TestNotifications:
         assert r.json() == []
 
     def test_mark_read(self, client, db_session):
-        staff_token, _ = _register(client, "staffmkread@example.com", role="staff")
+        staff_token, _ = _register(client, "staffmkread@example.com", role="staff", db_session=db_session)
         cust_token, _ = _register(client, "custmkread@example.com", role="customer")
         loc_id = _make_location(db_session)
         case_id = _make_case(client, cust_token)
@@ -308,7 +341,7 @@ class TestNotifications:
         assert matching[0]["is_read"] is True
 
     def test_mark_all_read(self, client, db_session):
-        staff_token, _ = _register(client, "staffmarkall@example.com", role="staff")
+        staff_token, _ = _register(client, "staffmarkall@example.com", role="staff", db_session=db_session)
         cust_token, _ = _register(client, "custmarkall@example.com", role="customer")
         loc_id = _make_location(db_session)
         case_id = _make_case(client, cust_token)
@@ -327,7 +360,7 @@ class TestNotifications:
         assert all(n["is_read"] for n in notifs)
 
     def test_notifications_isolated_per_user(self, client, db_session):
-        staff_token, _ = _register(client, "staffiso@example.com", role="staff")
+        staff_token, _ = _register(client, "staffiso@example.com", role="staff", db_session=db_session)
         cust1_token, _ = _register(client, "cust1iso@example.com", role="customer")
         cust2_token, _ = _register(client, "cust2iso@example.com", role="customer")
         loc_id = _make_location(db_session)

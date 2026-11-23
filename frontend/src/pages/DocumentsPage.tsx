@@ -16,11 +16,15 @@ const STATUS_CONFIG: Record<string, { label: string; cls: string }> = {
   waived: { label: "Waived", cls: "badge-reviewed" },
 };
 
-const DOC_STATUS_CONFIG: Record<string, { label: string; cls: string }> = {
-  uploaded_pending: { label: "Pending review", cls: "badge-uploaded" },
-  reviewed: { label: "Reviewed", cls: "badge-reviewed" },
-  needs_replacement: { label: "Needs replacement", cls: "badge-needs-replacement" },
+const DOC_STATUS_CONFIG: Record<string, { label: string; icon: string; cls: string }> = {
+  uploaded_pending: { label: "Pending review", icon: "⏳", cls: "badge-uploaded" },
+  reviewed:         { label: "Approved",        icon: "✓",  cls: "badge-reviewed" },
+  needs_replacement:{ label: "Correction requested", icon: "⚠", cls: "badge-needs-replacement" },
 };
+
+const REVIEW_DISCLAIMER =
+  '"Approved" means accepted for this demonstration workflow only — ' +
+  'not a verification of authenticity, identity, or legal validity.';
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return bytes + " B";
@@ -89,14 +93,14 @@ export default function DocumentsPage() {
 
   const docsForItem = (itemId: string) => docs.filter((d) => d.checklist_item_id === itemId);
 
-  if (loading) return <p className="text-gray-500 animate-pulse">Loading documents\u2026</p>;
+  if (loading) return <p className="text-gray-500 animate-pulse">Loading documents</p>;
 
   return (
     <div className="max-w-2xl space-y-6">
       <div>
         <h1>Document Upload</h1>
         <p className="text-sm text-gray-500 mt-1">
-          Case {caseId?.slice(0, 8)}\u2026 &middot; Upload sample photos or PDFs for each required item.
+          Case {caseId?.slice(0, 8)} &middot; Upload sample photos or PDFs for each required item.
         </p>
       </div>
 
@@ -106,9 +110,10 @@ export default function DocumentsPage() {
         </div>
       )}
 
-      <div className="card bg-yellow-50 border-yellow-200 text-xs text-yellow-800">
-        Uploads are preparation aids only — not proof of authenticity or legal validity.
-        Accepted formats: JPEG, PNG, WebP, PDF &middot; Max size: 10 MB per file.
+      <div className="card bg-yellow-50 border-yellow-200 text-xs text-yellow-800 space-y-1">
+        <p>Uploads are preparation aids only — not proof of authenticity or legal validity.
+        Accepted formats: JPEG, PNG, WebP, PDF &middot; Max size: 10 MB per file.</p>
+        <p>{REVIEW_DISCLAIMER}</p>
       </div>
 
       {items.length === 0 ? (
@@ -151,28 +156,47 @@ export default function DocumentsPage() {
                       return (
                         <li
                           key={doc.id}
-                          className="flex items-center gap-3 rounded-md bg-gray-50 border border-gray-200 p-2"
+                          className="rounded-md bg-gray-50 border border-gray-200 p-2 space-y-1"
                         >
-                          {/* Thumbnail placeholder (no serving route yet — M4) */}
-                          <div className="w-10 h-10 flex-shrink-0 rounded bg-gray-200 flex items-center justify-center text-gray-400 text-xs font-bold overflow-hidden">
-                            {isImage ? "\uD83D\uDDBC" : "\uD83D\uDCC4"}
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <p className="text-xs font-medium truncate">{doc.original_filename}</p>
-                            <p className="text-xs text-gray-400">
-                              {formatBytes(doc.size_bytes)} &middot;{" "}
-                              {new Date(doc.created_at).toLocaleString()}
-                            </p>
-                          </div>
-                          <span className={dsc.cls + " flex-shrink-0"}>{dsc.label}</span>
-                          <button
-                            onClick={() => handleDelete(doc.id)}
-                            disabled={deleting === doc.id}
-                            className="text-xs text-red-600 hover:underline flex-shrink-0 disabled:opacity-50"
+                          <div className="flex items-center gap-3">
+                            {/* Thumbnail placeholder */}
+                            <div className="w-10 h-10 flex-shrink-0 rounded bg-gray-200 flex items-center justify-center text-gray-400 text-xs font-bold overflow-hidden">
+                              {isImage ? "🖼" : "📄"}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <p className="text-xs font-medium truncate">{doc.original_filename}</p>
+                              <p className="text-xs text-gray-400">
+                                {formatBytes(doc.size_bytes)} &middot;{" "}
+                                {new Date(doc.created_at).toLocaleString()}
+                              </p>
+                            </div>
+                            <span
+                              className={dsc.cls + " flex-shrink-0"}
+                              aria-label={`Document status: ${dsc.label}`}
+                            >
+                              <span aria-hidden="true">{dsc.icon} </span>{dsc.label}
+                            </span>
+                            <button
+                              onClick={() => handleDelete(doc.id)}
+                              disabled={deleting === doc.id}
+                              className="text-xs text-red-600 hover:underline flex-shrink-0 disabled:opacity-50"
                               aria-label={`Delete ${doc.original_filename}`}
-                          >
-                            {deleting === doc.id ? "Deleting\u2026" : "Delete"}
-                          </button>
+                            >
+                              {deleting === doc.id ? "Deleting" : "Delete"}
+                            </button>
+                          </div>
+                          {/* Staff correction note — shown to customer */}
+                          {doc.status === "needs_replacement" && doc.staff_notes && (
+                            <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded px-2 py-1">
+                              <span className="font-semibold">Staff note:</span> {doc.staff_notes}
+                            </p>
+                          )}
+                          {/* Approval timestamp */}
+                          {doc.status === "reviewed" && doc.reviewed_at && (
+                            <p className="text-xs text-green-600">
+                              Approved {new Date(doc.reviewed_at).toLocaleString()}
+                            </p>
+                          )}
                         </li>
                       );
                     })}
@@ -189,8 +213,8 @@ export default function DocumentsPage() {
                       us.uploading ? "opacity-50 cursor-not-allowed" : "",
                     ].join(" ")}
                   >
-                    <span aria-hidden="true">\uD83D\uDCCE</span>
-                    <span>{us.uploading ? "Uploading\u2026" : "Choose file to upload"}</span>
+                    <span aria-hidden="true"></span>
+                    <span>{us.uploading ? "Uploading" : "Choose file to upload"}</span>
                   </label>
                   <input
                     id={`upload-${item.id}`}
