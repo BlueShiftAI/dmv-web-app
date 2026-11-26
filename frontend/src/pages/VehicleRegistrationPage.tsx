@@ -9,7 +9,7 @@ const steps = [
   { n: "6", title: "Check in & track your turn", desc: "Receive an in-app alert when you are called." },
 ];
 
-export default function HomePage() {
+export default function VehicleRegistrationPage() {
   return (
     <div className="space-y-10">
       <section className="text-center py-12">

@@ -26,7 +26,7 @@ const STATUS_HINT: Record<string, string> = {
   completed: "Case complete.",
 };
 
-export default function DashboardPage() {
+export default function CustomerPage() {
   const { fullName } = useAuthStore();
   const navigate = useNavigate();
   const [cases, setCases] = useState<CaseResponse[]>([]);
@@ -184,6 +184,9 @@ export default function DashboardPage() {
                           month: "short",
                           day: "numeric",
                           year: "numeric",
+                          hour: "numeric",
+                          minute: "2-digit",
+                          timeZoneName: "short",
                         })
                       : ""}
                   </p>
