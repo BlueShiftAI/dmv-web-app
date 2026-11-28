@@ -78,7 +78,7 @@ vi.mock("../api/dmv", () => ({
 }));
 
 // Import after mocks so the mocked modules are used
-import StaffPage from "../pages/StaffPage";
+import StaffPage from "../pages/StaffDashboardPage";
 
 // ---------------------------------------------------------------------------
 // Render helper

@@ -491,19 +491,6 @@ export default function StaffPage() {
                       </span>
                     )}
                   </p>
-
-                  <div className="flex gap-2 flex-wrap">
-                    {c.status === "submitted" && (
-                      <button
-                        onClick={() => handleCaseAction(c.id, "in_review")}
-                        disabled={caseActionLoading === c.id}
-                        className="btn-secondary text-xs"
-                      >
-                        {caseActionLoading === c.id ? "…" : "Start Review"}
-                      </button>
-                    )}
-                    {c.status === "in_review"}
-                  </div>
                 </div>
               ))}
               <p className="text-xs text-gray-400 italic">

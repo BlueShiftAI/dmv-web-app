@@ -2,16 +2,16 @@ import { Routes, Route, Navigate } from "react-router-dom";
 import Layout from "./components/Layout";
 import DisclaimerBanner from "./components/DisclaimerBanner";
 import AssistantWidget from "./components/AssistantWidget";
-import HomePage from "./pages/HomePage";
+import VehicleRegistrarionPage from "./pages/VehicleRegistrationPage";
 import LoginPage from "./pages/LoginPage";
 import RegisterPage from "./pages/RegisterPage";
-import DashboardPage from "./pages/DashboardPage";
+import CustomerDashboardPage from "./pages/CustomerDashboardPage";
 import ChecklistPage from "./pages/ChecklistPage";
 import FormPage from "./pages/FormPage";
 import DocumentsPage from "./pages/DocumentsPage";
 import BookingPage from "./pages/BookingPage";
 import QueuePage from "./pages/QueuePage";
-import StaffPage from "./pages/StaffPage";
+import StaffDashboardPage from "./pages/StaffDashboardPage";
 import StaffCaseReviewPage from "./pages/StaffCaseReviewPage";
 import NotFoundPage from "./pages/NotFoundPage";
 import { useAuthStore } from "./features/auth/authStore";
@@ -35,12 +35,12 @@ export default function App() {
       <DisclaimerBanner />
       <Layout>
         <Routes>
-          <Route path="/" element={<HomePage />} />
+          <Route path="/" element={<VehicleRegistrarionPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route
             path="/dashboard"
-            element={<PrivateRoute><DashboardPage /></PrivateRoute>}
+            element={<PrivateRoute><CustomerDashboardPage /></PrivateRoute>}
           />
           <Route
             path="/cases/:caseId/checklist"
@@ -64,7 +64,7 @@ export default function App() {
           />
           <Route
             path="/staff"
-            element={<StaffRoute><StaffPage /></StaffRoute>}
+            element={<StaffRoute><StaffDashboardPage /></StaffRoute>}
           />
           <Route
             path="/staff/cases/:caseId"
